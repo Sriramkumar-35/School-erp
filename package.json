@@ -1,0 +1,16 @@
+{
+  "name": "school-erp",
+  "version": "1.0.0",
+  "description": "School ERP - MERN Stack (Phase 1: Student Management, Phase 2: Teacher Management)",
+  "scripts": {
+    "server": "npm run dev --prefix server",
+    "client": "npm run dev --prefix client",
+    "seed": "npm run seed --prefix server",
+    "seed:teachers": "npm run seed:teachers --prefix server",
+    "test:api": "npm run test:api --prefix server",
+    "test:teachers": "npm run test:teachers --prefix server",
+    "build:client": "npm run build --prefix client"
+  },
+  "author": "",
+  "license": "ISC"
+}
