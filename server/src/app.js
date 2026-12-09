@@ -6,6 +6,9 @@ import morgan from 'morgan';
 import authRoutes from './modules/auth/routes/auth.routes.js';
 import studentRoutes from './modules/student/routes/student.routes.js';
 import teacherRoutes from './modules/teachers/routes/teacher.routes.js';
+import academicsRoutes from './modules/academics/routes/index.js';
+import attendanceRoutes from './modules/attendance/routes/index.js';
+import examinationRoutes from './modules/examinations/routes/index.js';
 import errorHandler from './middleware/errorHandler.js';
 import ApiError from './utils/apiError.js';
 
@@ -58,6 +61,9 @@ app.get('/api/health', (req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/students', studentRoutes);
 app.use('/api/v1/teachers', teacherRoutes);
+app.use('/api/v1/academics', academicsRoutes);
+app.use('/api/v1/attendance', attendanceRoutes);
+app.use('/api/v1/examinations', examinationRoutes);
 
 // Catch-all for undefined routes
 app.use((req, res, next) => {

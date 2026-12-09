@@ -14,13 +14,16 @@ import {
   BookOpen,
   MapPin,
   PhoneCall,
-  AlertTriangle
+  AlertTriangle,
+  Calendar
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
+import academicsService from '../../services/academicsService';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
+import AttendanceProfileTab from '../../components/attendance/AttendanceProfileTab';
 import { useToast } from '../../hooks/useToast';
 
 export const TeacherDetailPage = () => {
@@ -29,6 +32,8 @@ export const TeacherDetailPage = () => {
   const toast = useToast();
 
   const [teacher, setTeacher] = useState(null);
+  const [allocations, setAllocations] = useState([]);
+  const [timetableSlots, setTimetableSlots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('personal');
 
@@ -48,9 +53,15 @@ export const TeacherDetailPage = () => {
   const fetchTeacher = async () => {
     try {
       setLoading(true);
-      const res = await teacherService.getTeacherById(id);
+      const [res, allocRes, ttRes] = await Promise.all([
+        teacherService.getTeacherById(id),
+        academicsService.getAllocations({ teacher: id, limit: 100 }).catch(() => null),
+        academicsService.getTimetable({ teacher: id }).catch(() => null)
+      ]);
       setTeacher(res.data);
       setNewStatus(res.data.status);
+      setAllocations(allocRes?.data?.allocations || []);
+      setTimetableSlots(ttRes?.data?.entries || []);
     } catch (err) {
       toast.error('Failed to load teacher profile');
       navigate('/teachers');
@@ -164,7 +175,8 @@ export const TeacherDetailPage = () => {
       id: 'documents',
       label: `Documents (${teacher.documents?.length || 0})`,
       icon: FileText
-    }
+    },
+    { id: 'attendance', label: 'Attendance', icon: Calendar }
   ];
 
   return (
@@ -379,52 +391,200 @@ export const TeacherDetailPage = () => {
         </Card>
       )}
 
-      {/* Tab 3: Subjects & Classes */}
-      {activeTab === 'assignments' && (
-        <Card
-          title="Subjects & Class Assignments"
-          subtitle="Subjects qualified to teach and assigned classes (placeholder preparation for Phase 3)"
-        >
-          <div className="space-y-6 text-xs">
-            <div>
-              <h4 className="text-slate-400 font-medium mb-2">Subjects</h4>
-              {teacher.subjects?.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {teacher.subjects.map((sub, i) => (
-                    <Badge key={i} variant="primary" size="md">
-                      {sub}
-                    </Badge>
-                  ))}
+      {/* Tab 3: Subjects, Class Assignments & Timetable */}
+      {activeTab === 'assignments' && (() => {
+        const subjectList =
+          teacher.subjectRefs?.length > 0
+            ? teacher.subjectRefs.map((sub) =>
+                typeof sub === 'object' ? `${sub.name}${sub.code ? ` (${sub.code})` : ''}` : sub
+              )
+            : teacher.subjects || [];
+
+        const classTeacherDisplay =
+          teacher.classTeacherSectionRef && typeof teacher.classTeacherSectionRef === 'object'
+            ? `${teacher.classTeacherSectionRef.class?.name || ''} - Section ${
+                teacher.classTeacherSectionRef.name || ''
+              }${
+                teacher.classTeacherSectionRef.academicYear?.name
+                  ? ` (${teacher.classTeacherSectionRef.academicYear.name})`
+                  : ''
+              }`.replace(/^\s*-\s*/, '')
+            : teacher.classTeacherOf;
+
+        const assignedSectionList =
+          teacher.assignedSectionRefs?.length > 0
+            ? teacher.assignedSectionRefs.map((sec) =>
+                typeof sec === 'object'
+                  ? `${sec.class?.name || ''} ${sec.name || ''}`.trim()
+                  : sec
+              )
+            : teacher.assignedClasses || [];
+
+        const dayOrder = {
+          Monday: 1,
+          Tuesday: 2,
+          Wednesday: 3,
+          Thursday: 4,
+          Friday: 5,
+          Saturday: 6
+        };
+        const sortedSlots = [...timetableSlots].sort((a, b) => {
+          const dayDiff = (dayOrder[a.day] || 99) - (dayOrder[b.day] || 99);
+          return dayDiff !== 0 ? dayDiff : (a.periodNumber || 0) - (b.periodNumber || 0);
+        });
+
+        return (
+          <div className="space-y-6">
+            <Card
+              title="Academic Profile & Qualifications"
+              subtitle="Qualified subjects, homeroom responsibility, and assigned sections"
+            >
+              <div className="space-y-6 text-xs">
+                <div>
+                  <h4 className="text-slate-400 font-medium mb-2">Qualified Subjects</h4>
+                  {subjectList.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {subjectList.map((sub, i) => (
+                        <Badge key={i} variant="primary" size="md">
+                          {sub}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500">No subjects listed.</p>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-slate-100">
+                  <h4 className="text-slate-400 font-medium mb-1">Class Teacher Of</h4>
+                  <p className="text-sm font-semibold text-slate-800">
+                    {classTeacherDisplay || 'Not assigned as a class teacher'}
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100">
+                  <h4 className="text-slate-400 font-medium mb-2">Assigned Classes & Sections</h4>
+                  {assignedSectionList.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {assignedSectionList.map((cls, i) => (
+                        <Badge key={i} variant="success" size="md">
+                          {cls}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-500">No classes assigned yet.</p>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            <Card
+              title={`Subject Allocations (${allocations.length})`}
+              subtitle="Official class, section, and subject teaching assignments"
+              action={
+                <Link to="/academics/allocations">
+                  <Button variant="outline" size="sm" icon={ExternalLink}>
+                    Manage Allocations
+                  </Button>
+                </Link>
+              }
+            >
+              {allocations.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-500">
+                  No subject allocations assigned to this teacher yet.
                 </div>
               ) : (
-                <p className="text-slate-500">No subjects listed.</p>
-              )}
-            </div>
-
-            <div className="pt-4 border-t border-slate-100">
-              <h4 className="text-slate-400 font-medium mb-1">Class Teacher Of</h4>
-              <p className="text-sm font-semibold text-slate-800">
-                {teacher.classTeacherOf || 'Not assigned as a class teacher'}
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100">
-              <h4 className="text-slate-400 font-medium mb-2">Assigned Classes</h4>
-              {teacher.assignedClasses?.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {teacher.assignedClasses.map((cls, i) => (
-                    <Badge key={i} variant="success" size="md">
-                      {cls}
-                    </Badge>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {allocations.map((alloc) => (
+                    <div
+                      key={alloc._id}
+                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {alloc.subject?.name || 'Subject'}{' '}
+                          {alloc.subject?.code && (
+                            <span className="font-mono text-[11px] text-slate-500">
+                              ({alloc.subject.code})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-slate-600 mt-0.5">
+                          {alloc.class?.name || '-'} — Section {alloc.section?.name || '-'}
+                        </p>
+                        {alloc.academicYear?.name && (
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Session: {alloc.academicYear.name}
+                          </p>
+                        )}
+                      </div>
+                      <Badge variant="primary" size="sm">
+                        {alloc.periodsPerWeek || 0} periods/wk
+                      </Badge>
+                    </div>
                   ))}
                 </div>
-              ) : (
-                <p className="text-slate-500">No classes assigned yet.</p>
               )}
-            </div>
+            </Card>
+
+            <Card
+              title={`Weekly Timetable Slots (${sortedSlots.length})`}
+              subtitle="Scheduled periods across sections"
+              action={
+                <Link to="/academics/timetable">
+                  <Button variant="outline" size="sm" icon={ExternalLink}>
+                    Open Timetable
+                  </Button>
+                </Link>
+              }
+            >
+              {sortedSlots.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-500">
+                  No timetable periods scheduled for this teacher yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-2.5 pr-4 font-semibold">Day</th>
+                        <th className="py-2.5 pr-4 font-semibold">Period</th>
+                        <th className="py-2.5 pr-4 font-semibold">Time</th>
+                        <th className="py-2.5 pr-4 font-semibold">Class & Section</th>
+                        <th className="py-2.5 pr-4 font-semibold">Subject</th>
+                        <th className="py-2.5 font-semibold">Room</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sortedSlots.map((slot) => (
+                        <tr key={slot._id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 pr-4 font-semibold text-slate-800">{slot.day}</td>
+                          <td className="py-2.5 pr-4">
+                            <Badge variant="default" size="sm">
+                              P{slot.periodNumber}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 pr-4 text-slate-600 font-mono">
+                            {slot.startTime} - {slot.endTime}
+                          </td>
+                          <td className="py-2.5 pr-4 text-slate-800 font-medium">
+                            {slot.class?.name || '-'} {slot.section?.name || ''}
+                          </td>
+                          <td className="py-2.5 pr-4 text-brand-700 font-semibold">
+                            {slot.subject?.name || '-'}
+                          </td>
+                          <td className="py-2.5 text-slate-500">{slot.room || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
           </div>
-        </Card>
-      )}
+        );
+      })()}
 
       {/* Tab 4: Contact */}
       {activeTab === 'contact' && (
@@ -573,6 +733,11 @@ export const TeacherDetailPage = () => {
             )}
           </Card>
         </div>
+      )}
+
+      {/* Tab 7: Attendance */}
+      {activeTab === 'attendance' && (
+        <AttendanceProfileTab entityType="teacher" entityId={id} />
       )}
 
       {/* Modal: Status Update */}

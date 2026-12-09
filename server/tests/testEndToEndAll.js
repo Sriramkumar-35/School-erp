@@ -20,7 +20,11 @@ async function runEndToEndTests() {
   let token = '';
   let studentId = '';
   let mongoId = '';
-  const testAdmissionNo = `ADM-TEST-${Date.now()}`;
+  let testYearId = '';
+  let testClassId = '';
+  let testSectionId = '';
+  const ts = Date.now();
+  const testAdmissionNo = `ADM-TEST-${ts}`;
 
   const results = [];
   const logStep = (step, title, passed, details = '') => {
@@ -50,6 +54,35 @@ async function runEndToEndTests() {
       );
     }
 
+    // Setup temp Academic Year, Class & Section
+    {
+      const yrRes = await fetch(`${BASE_URL}/api/v1/academics/academic-years`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: `AY-E2E-${ts}`,
+          startDate: '2026-04-01',
+          endDate: '2027-03-31',
+          isCurrent: false
+        })
+      });
+      testYearId = (await yrRes.json()).data?._id;
+
+      const clsRes = await fetch(`${BASE_URL}/api/v1/academics/classes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: `Grade E2E-${ts}-8`, level: 9100 + (ts % 400) })
+      });
+      testClassId = (await clsRes.json()).data?._id;
+
+      const secRes = await fetch(`${BASE_URL}/api/v1/academics/sections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'A', class: testClassId, academicYear: testYearId, capacity: 40 })
+      });
+      testSectionId = (await secRes.json()).data?._id;
+    }
+
     // ----------------------------------------------------
     // 2. CREATE STUDENT (Multipart with Avatar & Document)
     // ----------------------------------------------------
@@ -62,9 +95,9 @@ async function runEndToEndTests() {
       formData.append('dateOfBirth', '2012-08-10');
       formData.append('gender', 'Female');
       formData.append('bloodGroup', 'AB+');
-      formData.append('grade', 'Grade 8');
-      formData.append('section', 'A');
-      formData.append('academicYear', '2026-2027');
+      formData.append('classRef', testClassId);
+      formData.append('sectionRef', testSectionId);
+      formData.append('academicYearRef', testYearId);
       formData.append('guardian', JSON.stringify({
         guardianName: 'E2E Guardian',
         relation: 'Mother',
@@ -113,9 +146,9 @@ async function runEndToEndTests() {
         lastName: 'Student',
         dateOfBirth: '2012-01-01',
         gender: 'Male',
-        grade: 'Grade 8',
-        section: 'A',
-        academicYear: '2026-2027',
+        classRef: testClassId,
+        sectionRef: testSectionId,
+        academicYearRef: testYearId,
         guardian: {
           guardianName: 'Fake Guardian',
           relation: 'Father',
@@ -152,10 +185,11 @@ async function runEndToEndTests() {
       const searchBody = await searchRes.json();
       const foundInSearch = searchBody.data?.students?.some((s) => s._id === mongoId);
 
-      // 4b: Filter by grade and section
-      const filterRes = await fetch(`${BASE_URL}/api/v1/students?grade=Grade%208&section=A`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      // 4b: Filter by classRef and sectionRef
+      const filterRes = await fetch(
+        `${BASE_URL}/api/v1/students?classRef=${testClassId}&sectionRef=${testSectionId}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
       const filterBody = await filterRes.json();
       const foundInFilter = filterBody.data?.students?.some((s) => s._id === mongoId);
 
@@ -320,6 +354,25 @@ async function runEndToEndTests() {
   } catch (err) {
     console.error('\n[E2E Runner Error]', err);
   } finally {
+    if (testSectionId) {
+      await fetch(`${BASE_URL}/api/v1/academics/sections/${testSectionId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    if (testClassId) {
+      await fetch(`${BASE_URL}/api/v1/academics/classes/${testClassId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    if (testYearId) {
+      await fetch(`${BASE_URL}/api/v1/academics/academic-years/${testYearId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+
     server.close();
     await mongoose.connection.close();
 

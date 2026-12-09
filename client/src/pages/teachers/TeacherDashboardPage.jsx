@@ -13,6 +13,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
+import academicsService from '../../services/academicsService';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -20,14 +21,19 @@ import { useToast } from '../../hooks/useToast';
 
 export const TeacherDashboardPage = () => {
   const [stats, setStats] = useState(null);
+  const [acadStats, setAcadStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
 
   const fetchStats = async () => {
     try {
       setLoading(true);
-      const res = await teacherService.getDashboardStats();
+      const [res, acadRes] = await Promise.all([
+        teacherService.getDashboardStats(),
+        academicsService.getStats().catch(() => null)
+      ]);
       setStats(res.data);
+      setAcadStats(acadRes?.data || null);
     } catch (err) {
       toast.error('Failed to load teacher dashboard metrics');
     } finally {
@@ -89,7 +95,19 @@ export const TeacherDashboardPage = () => {
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Teacher Overview</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Teacher Overview</h1>
+            {acadStats?.currentAcademicYear && (
+              <Badge variant="primary" size="sm">
+                Session: {acadStats.currentAcademicYear.name}
+              </Badge>
+            )}
+            {typeof acadStats?.totals?.allocations === 'number' && (
+              <Badge variant="success" size="sm">
+                {acadStats.totals.allocations} Subject Allocations
+              </Badge>
+            )}
+          </div>
           <p className="text-xs text-slate-500 mt-1">
             Faculty metrics, department distribution, employment breakdown, and recent onboardings
           </p>

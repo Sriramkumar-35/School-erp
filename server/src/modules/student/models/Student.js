@@ -91,26 +91,26 @@ const studentSchema = new mongoose.Schema(
       publicId: { type: String, default: null }
     },
 
-    // Academic Details
-    grade: {
-      type: String,
-      required: [true, 'Class/Grade is required'],
-      trim: true,
+    // Normalized Academic References
+    classRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Class',
+      required: [true, 'Class reference is required'],
       index: true
     },
 
-    section: {
-      type: String,
-      required: [true, 'Section is required'],
-      trim: true,
-      uppercase: true,
+    sectionRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Section',
+      required: [true, 'Section reference is required'],
       index: true
     },
 
-    academicYear: {
-      type: String,
-      required: [true, 'Academic year is required'],
-      trim: true
+    academicYearRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AcademicYear',
+      required: [true, 'Academic year reference is required'],
+      index: true
     },
 
     admissionDate: {

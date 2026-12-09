@@ -1,7 +1,7 @@
 {
   "name": "school-erp",
   "version": "1.0.0",
-  "description": "School ERP - MERN Stack (Phase 1: Student Management, Phase 2: Teacher Management)",
+  "description": "School ERP - MERN Stack (Phases 1-3: Students, Teachers & Academic Management)",
   "scripts": {
     "server": "npm run dev --prefix server",
     "client": "npm run dev --prefix client",
@@ -9,6 +9,8 @@
     "seed:teachers": "npm run seed:teachers --prefix server",
     "test:api": "npm run test:api --prefix server",
     "test:teachers": "npm run test:teachers --prefix server",
+    "test:academics": "npm run test:academics --prefix server",
+    "test:attendance": "npm run test:attendance --prefix server",
     "build:client": "npm run build --prefix client"
   },
   "author": "",

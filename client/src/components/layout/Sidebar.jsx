@@ -7,6 +7,22 @@ import {
   UserPlus,
   Briefcase,
   UserCheck,
+  Calendar,
+  Layers,
+  BookOpen,
+  GitBranch,
+  Clock,
+  CalendarCheck,
+  ClipboardList,
+  BarChart3,
+  Grid,
+  AlertTriangle,
+  CalendarOff,
+  Bell,
+  Award,
+  FileSpreadsheet,
+  SlidersHorizontal,
+  Tag,
   LogOut,
   ChevronRight,
   X
@@ -62,6 +78,147 @@ export const Sidebar = ({ isOpen, onClose }) => {
           end: true
         }
       ]
+    },
+    {
+      title: 'Academics',
+      items: [
+        {
+          label: 'Dashboard',
+          to: '/academics/dashboard',
+          icon: LayoutDashboard,
+          end: true
+        },
+        {
+          label: 'Academic Years',
+          to: '/academics/years',
+          icon: Calendar,
+          end: true
+        },
+        {
+          label: 'Classes & Sections',
+          to: '/academics/classes',
+          icon: Layers,
+          end: true
+        },
+        {
+          label: 'Subjects',
+          to: '/academics/subjects',
+          icon: BookOpen,
+          end: true
+        },
+        {
+          label: 'Allocations',
+          to: '/academics/allocations',
+          icon: GitBranch,
+          end: true
+        },
+        {
+          label: 'Timetable',
+          to: '/academics/timetable',
+          icon: Clock,
+          end: true
+        }
+      ]
+    },
+    {
+      title: 'Attendance',
+      items: [
+        {
+          label: 'Dashboard',
+          to: '/attendance/dashboard',
+          icon: LayoutDashboard,
+          end: true
+        },
+        {
+          label: 'Student Attendance',
+          to: '/attendance/students',
+          icon: CalendarCheck,
+          end: true
+        },
+        {
+          label: 'Teacher Attendance',
+          to: '/attendance/teachers',
+          icon: ClipboardList,
+          end: true
+        },
+        {
+          label: 'Daily Report',
+          to: '/attendance/reports/daily',
+          icon: BarChart3,
+          end: true
+        },
+        {
+          label: 'Monthly Grid',
+          to: '/attendance/reports/monthly',
+          icon: Grid,
+          end: true
+        },
+        {
+          label: 'Low Attendance',
+          to: '/attendance/low-attendance',
+          icon: AlertTriangle,
+          end: true
+        },
+        {
+          label: 'Holidays',
+          to: '/attendance/holidays',
+          icon: CalendarOff,
+          end: true
+        },
+        {
+          label: 'Notifications',
+          to: '/attendance/notifications',
+          icon: Bell,
+          end: true
+        }
+      ]
+    },
+    {
+      title: 'Examinations',
+      items: [
+        {
+          label: 'Dashboard',
+          to: '/examinations/dashboard',
+          icon: LayoutDashboard,
+          end: true
+        },
+        {
+          label: 'Exams',
+          to: '/examinations/exams',
+          icon: Award,
+          end: true
+        },
+        {
+          label: 'Marks Entry',
+          to: '/examinations/marks',
+          icon: FileSpreadsheet,
+          end: true
+        },
+        {
+          label: 'Results',
+          to: '/examinations/results',
+          icon: ClipboardList,
+          end: true
+        },
+        {
+          label: 'Analytics & Reports',
+          to: '/examinations/reports',
+          icon: BarChart3,
+          end: true
+        },
+        {
+          label: 'Grading Scales',
+          to: '/examinations/grading-scales',
+          icon: SlidersHorizontal,
+          end: true
+        },
+        {
+          label: 'Exam Types',
+          to: '/examinations/exam-types',
+          icon: Tag,
+          end: true
+        }
+      ]
     }
   ];
 
@@ -77,7 +234,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
       {/* Sidebar Aside */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-white border-r border-slate-200/80 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-white border-r border-slate-200/80 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 print:hidden ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

@@ -17,6 +17,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import studentService from '../../services/studentService';
+import academicsService from '../../services/academicsService';
 import Table from '../../components/common/Table';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -49,6 +50,26 @@ export const StudentListPage = () => {
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(false);
 
+  // Dynamic Class/Section Filter Options
+  const [academicClasses, setAcademicClasses] = useState([]);
+  const [academicSections, setAcademicSections] = useState([]);
+
+  useEffect(() => {
+    const loadFilters = async () => {
+      try {
+        const [clsRes, secRes] = await Promise.all([
+          academicsService.getClasses({ limit: 100, status: 'active' }),
+          academicsService.getSections({ limit: 100, status: 'active' })
+        ]);
+        setAcademicClasses(clsRes.data.classes || []);
+        setAcademicSections(secRes.data.sections || []);
+      } catch {
+        // Fallback to static options below
+      }
+    };
+    loadFilters();
+  }, []);
+
   // Modals State
   const [statusModal, setStatusModal] = useState({ open: false, student: null, newStatus: 'active' });
   const [archiveModal, setArchiveModal] = useState({ open: false, student: null });
@@ -67,7 +88,7 @@ export const StudentListPage = () => {
       };
 
       if (debouncedSearch) params.search = debouncedSearch;
-      if (selectedGrade) params.grade = selectedGrade;
+      if (selectedGrade) params.classRef = selectedGrade;
       if (selectedSection) params.section = selectedSection;
       if (selectedStatus) params.status = selectedStatus;
 
@@ -209,10 +230,15 @@ export const StudentListPage = () => {
       sortable: true,
       render: (row) => (
         <div className="text-xs">
-          <span className="font-medium text-slate-800">{row.grade}</span>
-          <span className="text-slate-400 ml-1.5 font-bold">Sec {row.section}</span>
-          {row.rollNumber && (
-            <p className="text-[11px] text-slate-400">Roll: {row.rollNumber}</p>
+          <span className="font-medium text-slate-800">{row.classRef?.name || row.grade}</span>
+          <span className="text-slate-400 ml-1.5 font-bold">
+            Sec {row.sectionRef?.name || row.section}
+          </span>
+          {(row.academicYearRef?.name || row.academicYear) && (
+            <p className="text-[11px] text-slate-400">
+              {row.academicYearRef?.name || row.academicYear}
+              {row.rollNumber ? ` • Roll: ${row.rollNumber}` : ''}
+            </p>
           )}
         </div>
       )
@@ -221,6 +247,21 @@ export const StudentListPage = () => {
       header: 'Gender',
       accessor: 'gender',
       render: (row) => <span className="text-xs text-slate-600">{row.gender}</span>
+    },
+    {
+      header: 'Attendance',
+      accessor: 'attendanceSummary',
+      render: (row) => {
+        const sum = row.attendanceSummary;
+        if (!sum || sum.countedDays === 0) {
+          return <span className="text-xs text-slate-400">-</span>;
+        }
+        return (
+          <Badge variant={sum.percentage >= 75 ? 'present' : 'absent'} size="sm">
+            {sum.percentage}%
+          </Badge>
+        );
+      }
     },
     {
       header: 'Status',
@@ -345,25 +386,12 @@ export const StudentListPage = () => {
             />
           </div>
 
-          {/* Grade Filter */}
+          {/* Class Filter */}
           <Select
             placeholder="All Classes"
             value={selectedGrade}
             onChange={(e) => setSelectedGrade(e.target.value)}
-            options={[
-              'Grade 1',
-              'Grade 2',
-              'Grade 3',
-              'Grade 4',
-              'Grade 5',
-              'Grade 6',
-              'Grade 7',
-              'Grade 8',
-              'Grade 9',
-              'Grade 10',
-              'Grade 11',
-              'Grade 12'
-            ]}
+            options={academicClasses.map((c) => ({ value: c._id, label: c.name }))}
           />
 
           {/* Section Filter */}
@@ -371,7 +399,13 @@ export const StudentListPage = () => {
             placeholder="All Sections"
             value={selectedSection}
             onChange={(e) => setSelectedSection(e.target.value)}
-            options={['A', 'B', 'C', 'D']}
+            options={Array.from(
+              new Set(
+                academicSections
+                  .filter((s) => !selectedGrade || String(s.class?._id || s.class) === selectedGrade)
+                  .map((s) => s.name)
+              )
+            ).sort()}
           />
 
           {/* Status Filter */}

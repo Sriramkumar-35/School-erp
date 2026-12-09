@@ -1,4 +1,6 @@
 import Teacher from '../models/Teacher.js';
+import Subject from '../../academics/models/Subject.js';
+import Section from '../../academics/models/Section.js';
 import ApiError from '../../../utils/apiError.js';
 import { deleteFromCloudinary } from '../../../config/cloudinary.js';
 import {
@@ -12,6 +14,36 @@ import {
 } from '../../../utils/pagination.js';
 
 export class TeacherService {
+  /**
+   * Validates normalized Phase 3 academic references (subjectRefs, classTeacherSectionRef, assignedSectionRefs).
+   */
+  static async resolveAcademicRefs(data) {
+    const resolved = { ...data };
+
+    if (Array.isArray(resolved.subjectRefs) && resolved.subjectRefs.length > 0) {
+      const subjects = await Subject.find({ _id: { $in: resolved.subjectRefs } }).select('_id');
+      if (subjects.length !== resolved.subjectRefs.length) {
+        throw ApiError.notFound('One or more referenced subjects were not found');
+      }
+    }
+
+    if (resolved.classTeacherSectionRef) {
+      const sec = await Section.findById(resolved.classTeacherSectionRef).select('_id');
+      if (!sec) {
+        throw ApiError.notFound('Referenced class-teacher section not found');
+      }
+    }
+
+    if (Array.isArray(resolved.assignedSectionRefs) && resolved.assignedSectionRefs.length > 0) {
+      const sections = await Section.find({ _id: { $in: resolved.assignedSectionRefs } }).select('_id');
+      if (sections.length !== resolved.assignedSectionRefs.length) {
+        throw ApiError.notFound('One or more referenced assigned sections were not found');
+      }
+    }
+
+    return resolved;
+  }
+
   /**
    * Create a new teacher with optional avatar and documents upload
    */
@@ -36,7 +68,8 @@ export class TeacherService {
       }
     }
 
-    const teacherData = { ...data, createdBy: createdByUserId };
+    const syncedData = await TeacherService.resolveAcademicRefs(data);
+    const teacherData = { ...syncedData, createdBy: createdByUserId };
 
     if (files?.avatar && files.avatar[0]) {
       try {
@@ -59,7 +92,14 @@ export class TeacherService {
 
     const teacher = new Teacher(teacherData);
     await teacher.save();
-    return teacher;
+
+    if (teacher.classTeacherSectionRef) {
+      await Section.findByIdAndUpdate(teacher.classTeacherSectionRef, {
+        classTeacher: teacher._id
+      });
+    }
+
+    return TeacherService.getTeacherById(teacher._id);
   }
 
   /**
@@ -92,12 +132,21 @@ export class TeacherService {
       filter.status = query.status;
     }
 
-    if (query.subject) {
-      filter.subjects = { $regex: new RegExp(query.subject, 'i') };
+    if (query.subjectRef) {
+      filter.subjectRefs = query.subjectRef;
+    } else if (query.subject) {
+      const escapedSubject = query.subject.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchedSubjects = await Subject.find({
+        name: new RegExp(escapedSubject, 'i')
+      }).select('_id');
+      filter.subjectRefs = { $in: matchedSubjects.map((s) => s._id) };
     }
 
     if (query.search && query.search.trim()) {
       const searchRegex = new RegExp(query.search.trim(), 'i');
+      const matchedSubjects = await Subject.find({
+        $or: [{ name: searchRegex }, { code: searchRegex }]
+      }).select('_id');
       filter.$or = [
         { teacherId: searchRegex },
         { employeeId: searchRegex },
@@ -107,7 +156,9 @@ export class TeacherService {
         { phone: searchRegex },
         { department: searchRegex },
         { designation: searchRegex },
-        { subjects: searchRegex }
+        ...(matchedSubjects.length > 0
+          ? [{ subjectRefs: { $in: matchedSubjects.map((s) => s._id) } }]
+          : [])
       ];
     }
 
@@ -117,7 +168,24 @@ export class TeacherService {
         .skip(skip)
         .limit(limit)
         .populate('createdBy', 'name email role')
-        .populate('userId', 'name email role isActive'),
+        .populate('userId', 'name email role isActive')
+        .populate('subjectRefs', 'name code type')
+        .populate({
+          path: 'classTeacherSectionRef',
+          select: 'name capacity class academicYear',
+          populate: [
+            { path: 'class', select: 'name level' },
+            { path: 'academicYear', select: 'name isCurrent' }
+          ]
+        })
+        .populate({
+          path: 'assignedSectionRefs',
+          select: 'name capacity class academicYear',
+          populate: [
+            { path: 'class', select: 'name level' },
+            { path: 'academicYear', select: 'name isCurrent' }
+          ]
+        }),
       Teacher.countDocuments(filter)
     ]);
 
@@ -133,7 +201,24 @@ export class TeacherService {
   static async getTeacherById(id) {
     const teacher = await Teacher.findById(id)
       .populate('createdBy', 'name email role')
-      .populate('userId', 'name email role isActive');
+      .populate('userId', 'name email role isActive')
+      .populate('subjectRefs', 'name code type')
+      .populate({
+        path: 'classTeacherSectionRef',
+        select: 'name capacity class academicYear',
+        populate: [
+          { path: 'class', select: 'name level' },
+          { path: 'academicYear', select: 'name isCurrent' }
+        ]
+      })
+      .populate({
+        path: 'assignedSectionRefs',
+        select: 'name capacity class academicYear',
+        populate: [
+          { path: 'class', select: 'name level' },
+          { path: 'academicYear', select: 'name isCurrent' }
+        ]
+      });
 
     if (!teacher) {
       throw ApiError.notFound(`Teacher with ID ${id} not found`);
@@ -171,7 +256,11 @@ export class TeacherService {
       }
     }
 
-    const updateData = { ...data };
+    const previousClassTeacherSectionId = teacher.classTeacherSectionRef
+      ? String(teacher.classTeacherSectionRef)
+      : null;
+
+    const updateData = await TeacherService.resolveAcademicRefs(data);
 
     // Replace avatar if newly uploaded
     if (files?.avatar && files.avatar[0]) {
@@ -221,7 +310,19 @@ export class TeacherService {
     Object.assign(teacher, updateData);
     await teacher.save();
 
-    return teacher;
+    if ('classTeacherSectionRef' in updateData) {
+      const nextSectionId = teacher.classTeacherSectionRef
+        ? String(teacher.classTeacherSectionRef)
+        : null;
+      if (previousClassTeacherSectionId && previousClassTeacherSectionId !== nextSectionId) {
+        await Section.findByIdAndUpdate(previousClassTeacherSectionId, { classTeacher: null });
+      }
+      if (nextSectionId) {
+        await Section.findByIdAndUpdate(nextSectionId, { classTeacher: teacher._id });
+      }
+    }
+
+    return TeacherService.getTeacherById(teacher._id);
   }
 
   /**
@@ -269,6 +370,7 @@ export class TeacherService {
       );
     }
 
+    await Section.updateMany({ classTeacher: id }, { $set: { classTeacher: null } });
     await cleanupEntityMedia(teacher);
     await Teacher.findByIdAndDelete(id);
 

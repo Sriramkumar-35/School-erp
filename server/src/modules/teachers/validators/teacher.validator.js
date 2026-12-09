@@ -14,22 +14,25 @@ const nullableBloodGroup = z.preprocess(
   z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable().optional()
 );
 
-const stringArrayPreprocessor = (val) => {
-  if (Array.isArray(val)) {
-    return val.map((item) => String(item).trim()).filter(Boolean);
-  }
+const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+const optionalObjectId = z.preprocess(
+  (val) => (val === '' ? null : val),
+  z.string().regex(objectIdRegex, 'Invalid userId format').nullable().optional()
+);
+const nullableRefId = (label) =>
+  z.preprocess(
+    (val) => (val === '' ? null : val),
+    z.string().regex(objectIdRegex, `Invalid ${label} ID`).nullable().optional()
+  );
+const refIdArrayPreprocessor = (val) => {
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
   if (typeof val === 'string') {
     const trimmed = val.trim();
     if (!trimmed) return [];
-    return trimmed.split(',').map((item) => item.trim()).filter(Boolean);
+    return trimmed.split(',').map((v) => v.trim()).filter(Boolean);
   }
-  return [];
+  return undefined;
 };
-
-const optionalObjectId = z.preprocess(
-  (val) => (val === '' ? null : val),
-  z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid userId format').nullable().optional()
-);
 
 export const createTeacherSchema = z.object({
   employeeId: z.string().trim().min(1, 'Employee ID is required'),
@@ -61,11 +64,16 @@ export const createTeacherSchema = z.object({
     .optional()
     .default('full-time'),
 
-  subjects: z.preprocess(stringArrayPreprocessor, z.array(z.string()).optional().default([])),
-
-  // Assignment prep placeholders
-  classTeacherOf: z.string().trim().optional().default(''),
-  assignedClasses: z.preprocess(stringArrayPreprocessor, z.array(z.string()).optional().default([])),
+  // Normalized Academic References
+  subjectRefs: z.preprocess(
+    refIdArrayPreprocessor,
+    z.array(z.string().regex(objectIdRegex, 'Invalid subjectRef ID')).optional()
+  ),
+  classTeacherSectionRef: nullableRefId('classTeacherSectionRef'),
+  assignedSectionRefs: z.preprocess(
+    refIdArrayPreprocessor,
+    z.array(z.string().regex(objectIdRegex, 'Invalid assignedSectionRef ID')).optional()
+  ),
 
   // Contact
   email: z.string().trim().min(1, 'Email is required').email('Invalid email address'),
@@ -115,6 +123,7 @@ export const teacherQuerySchema = z.object({
   designation: z.string().trim().optional(),
   employmentType: z.enum(['full-time', 'part-time', 'contract']).optional(),
   subject: z.string().trim().optional(),
+  subjectRef: z.string().regex(objectIdRegex, 'Invalid subjectRef ID').optional(),
   status: z.enum(['active', 'on-leave', 'inactive', 'resigned']).optional(),
   isArchived: z.enum(['true', 'false']).optional().default('false'),
   sortBy: z.string().trim().optional().default('createdAt'),

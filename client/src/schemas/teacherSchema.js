@@ -23,10 +23,10 @@ export const teacherFormSchema = z.object({
   joiningDate: z.string().optional(),
   employmentType: z.enum(['full-time', 'part-time', 'contract']).default('full-time'),
 
-  // Subjects & Class Assignments (managed as arrays in form state, or comma-separated)
-  subjects: z.array(z.string()).optional().default([]),
-  classTeacherOf: z.string().trim().optional(),
-  assignedClasses: z.array(z.string()).optional().default([]),
+  // Subjects & Class Assignments (Normalized Academic References)
+  subjectRefs: z.array(z.string()).optional().default([]),
+  classTeacherSectionRef: z.string().optional().default(''),
+  assignedSectionRefs: z.array(z.string()).optional().default([]),
 
   // Contact & Address
   email: z.string().trim().min(1, 'Email is required').email('Invalid email address'),

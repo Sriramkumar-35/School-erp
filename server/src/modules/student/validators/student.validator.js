@@ -9,7 +9,14 @@ const datePreprocessor = (arg) => {
   return arg;
 };
 
-export const createStudentSchema = z.object({
+const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+const nullableObjectId = (label) =>
+  z.preprocess(
+    (val) => (val === '' ? null : val),
+    z.string().regex(objectIdRegex, `Invalid ${label} ID`).nullable().optional()
+  );
+
+const baseStudentSchema = z.object({
   admissionNumber: z.string().trim().min(1, 'Admission number is required'),
   rollNumber: z.string().trim().optional().default(''),
   firstName: z.string().trim().min(1, 'First name is required'),
@@ -22,9 +29,9 @@ export const createStudentSchema = z.object({
     (val) => (val === '' ? null : val),
     z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable().optional()
   ),
-  grade: z.string().trim().min(1, 'Grade/Class is required'),
-  section: z.string().trim().min(1, 'Section is required'),
-  academicYear: z.string().trim().min(1, 'Academic year is required'),
+  classRef: nullableObjectId('class'),
+  sectionRef: nullableObjectId('section'),
+  academicYearRef: nullableObjectId('academic year'),
   admissionDate: z.preprocess(datePreprocessor, z.date().optional()),
   status: z.enum(['active', 'inactive', 'transferred']).optional().default('active'),
   isArchived: z.boolean().optional().default(false),
@@ -58,7 +65,17 @@ export const createStudentSchema = z.object({
     .default({})
 });
 
-export const updateStudentSchema = createStudentSchema.partial();
+export const createStudentSchema = baseStudentSchema.superRefine((data, ctx) => {
+  if (!data.sectionRef) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Section reference is required',
+      path: ['sectionRef']
+    });
+  }
+});
+
+export const updateStudentSchema = baseStudentSchema.partial();
 
 export const updateStatusSchema = z.object({
   status: z.enum(['active', 'inactive', 'transferred'], {
@@ -76,6 +93,9 @@ export const studentQuerySchema = z.object({
   search: z.string().trim().optional(),
   grade: z.string().trim().optional(),
   section: z.string().trim().optional(),
+  classRef: z.string().regex(objectIdRegex, 'Invalid classRef ID').optional(),
+  sectionRef: z.string().regex(objectIdRegex, 'Invalid sectionRef ID').optional(),
+  academicYearRef: z.string().regex(objectIdRegex, 'Invalid academicYearRef ID').optional(),
   status: z.enum(['active', 'inactive', 'transferred']).optional(),
   isArchived: z.enum(['true', 'false']).optional().default('false'),
   sortBy: z.string().trim().optional().default('createdAt'),

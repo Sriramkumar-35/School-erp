@@ -25,6 +25,13 @@ async function runTeacherTests() {
   let teacher2MongoId = '';
   let teacher1CustomId = '';
   let uploadedDocId = '';
+  let testYearId = '';
+  let testClassId = '';
+  let testSectionAId = '';
+  let testSectionBId = '';
+  let sub1Id = '';
+  let sub2Id = '';
+  let sub3Id = '';
   const ts = Date.now();
   const emp1 = `EMP-${ts}-01`;
   const emp2 = `EMP-${ts}-02`;
@@ -77,6 +84,63 @@ async function runTeacherTests() {
       );
     }
 
+    // Setup test Subjects, AcademicYear, Class & Sections
+    {
+      const yr = await (await fetch(`${BASE_URL}/api/v1/academics/academic-years`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: `AY-T2-${ts}`,
+          startDate: '2026-04-01',
+          endDate: '2027-03-31',
+          isCurrent: false
+        })
+      })).json();
+      testYearId = yr.data?._id;
+
+      const cls = await (await fetch(`${BASE_URL}/api/v1/academics/classes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: `Grade T2-${ts}-10`, level: 9600 + (ts % 300) })
+      })).json();
+      testClassId = cls.data?._id;
+
+      const secA = await (await fetch(`${BASE_URL}/api/v1/academics/sections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'A', class: testClassId, academicYear: testYearId, capacity: 35 })
+      })).json();
+      testSectionAId = secA.data?._id;
+
+      const secB = await (await fetch(`${BASE_URL}/api/v1/academics/sections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'B', class: testClassId, academicYear: testYearId, capacity: 35 })
+      })).json();
+      testSectionBId = secB.data?._id;
+
+      const s1 = await (await fetch(`${BASE_URL}/api/v1/academics/subjects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'Mathematics', code: `MTH-${ts}`, type: 'core' })
+      })).json();
+      sub1Id = s1.data?._id;
+
+      const s2 = await (await fetch(`${BASE_URL}/api/v1/academics/subjects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'Statistics', code: `STA-${ts}`, type: 'core' })
+      })).json();
+      sub2Id = s2.data?._id;
+
+      const s3 = await (await fetch(`${BASE_URL}/api/v1/academics/subjects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: 'Calculus', code: `CAL-${ts}`, type: 'elective' })
+      })).json();
+      sub3Id = s3.data?._id;
+    }
+
     // 3. Create Teacher 1 (multipart with avatar + initial document)
     {
       const formData = new FormData();
@@ -93,9 +157,9 @@ async function runTeacherTests() {
       formData.append('experienceYears', '8');
       formData.append('joiningDate', '2022-07-01');
       formData.append('employmentType', 'full-time');
-      formData.append('subjects', JSON.stringify(['Mathematics', 'Statistics']));
-      formData.append('classTeacherOf', 'Grade 10 - A');
-      formData.append('assignedClasses', JSON.stringify(['Grade 10 - A', 'Grade 11 - B']));
+      formData.append('subjectRefs', JSON.stringify([sub1Id, sub2Id]));
+      formData.append('classTeacherSectionRef', testSectionAId);
+      formData.append('assignedSectionRefs', JSON.stringify([testSectionAId, testSectionBId]));
       formData.append('email', email1);
       formData.append('phone', '9876500001');
       formData.append('address', JSON.stringify({
@@ -126,12 +190,13 @@ async function runTeacherTests() {
       teacher1CustomId = body.data?.teacherId;
 
       logTest(
-        'POST /api/v1/teachers (Create Teacher 1 with auto teacherId, photo & document)',
+        'POST /api/v1/teachers (Create Teacher 1 with auto teacherId, photo, refs & document)',
         res.status === 201 &&
           Boolean(teacher1CustomId?.startsWith('TCH-')) &&
           Boolean(body.data?.avatar?.url) &&
-          body.data?.documents?.length === 1,
-        `Generated teacherId: ${teacher1CustomId}, Subjects: ${body.data?.subjects?.join(', ')}`
+          body.data?.documents?.length === 1 &&
+          body.data?.subjectRefs?.length === 2,
+        `Generated teacherId: ${teacher1CustomId}, Subjects: ${body.data?.subjectRefs?.map((s) => s.name).join(', ')}`
       );
     }
 
@@ -150,9 +215,9 @@ async function runTeacherTests() {
         specialization: 'Quantum Mechanics',
         experienceYears: 5,
         employmentType: 'part-time',
-        subjects: ['Physics', 'General Science'],
-        classTeacherOf: '',
-        assignedClasses: ['Grade 9 - A'],
+        subjectRefs: [sub3Id],
+        classTeacherSectionRef: '',
+        assignedSectionRefs: [testSectionBId],
         email: email2,
         phone: '9876500003'
       };
@@ -302,7 +367,7 @@ async function runTeacherTests() {
         },
         body: JSON.stringify({
           designation: 'Head of Mathematics',
-          subjects: ['Mathematics', 'Statistics', 'Calculus']
+          subjectRefs: [sub1Id, sub2Id, sub3Id]
         })
       });
       const body = await res.json();
@@ -310,8 +375,8 @@ async function runTeacherTests() {
         'PUT /api/v1/teachers/:id (Update details)',
         res.status === 200 &&
           body.data?.designation === 'Head of Mathematics' &&
-          body.data?.subjects?.length === 3,
-        `Designation: "${body.data?.designation}", Subjects: ${body.data?.subjects?.join(', ')}`
+          body.data?.subjectRefs?.length === 3,
+        `Designation: "${body.data?.designation}", Subjects: ${body.data?.subjectRefs?.map((s) => s.name).join(', ')}`
       );
     }
 
@@ -464,6 +529,38 @@ async function runTeacherTests() {
       await mongoose.connection.collection('teachers').deleteOne({
         _id: new mongoose.Types.ObjectId(teacher2MongoId)
       });
+    }
+    if (testSectionAId) {
+      await fetch(`${BASE_URL}/api/v1/academics/sections/${testSectionAId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    if (testSectionBId) {
+      await fetch(`${BASE_URL}/api/v1/academics/sections/${testSectionBId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    if (testClassId) {
+      await fetch(`${BASE_URL}/api/v1/academics/classes/${testClassId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    if (testYearId) {
+      await fetch(`${BASE_URL}/api/v1/academics/academic-years/${testYearId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    }
+    for (const sId of [sub1Id, sub2Id, sub3Id]) {
+      if (sId) {
+        await fetch(`${BASE_URL}/api/v1/academics/subjects/${sId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      }
     }
     if (nonAdminUserId) {
       await User.findByIdAndDelete(nonAdminUserId);

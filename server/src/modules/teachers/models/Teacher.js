@@ -133,25 +133,25 @@ const teacherSchema = new mongoose.Schema(
       index: true
     },
 
-    // Subjects they can teach (simple string array for Phase 2)
-    subjects: [
+    // Normalized Academic References
+    subjectRefs: [
       {
-        type: String,
-        trim: true
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Subject'
       }
     ],
 
-    // Assignment preparation placeholders (to be replaced by ObjectId refs in Phase 3)
-    classTeacherOf: {
-      type: String,
-      trim: true,
-      default: ''
+    classTeacherSectionRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Section',
+      default: null,
+      index: true
     },
 
-    assignedClasses: [
+    assignedSectionRefs: [
       {
-        type: String,
-        trim: true
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Section'
       }
     ],
 
@@ -237,8 +237,7 @@ teacherSchema.index({
   teacherId: 'text',
   employeeId: 'text',
   email: 'text',
-  department: 'text',
-  subjects: 'text'
+  department: 'text'
 });
 
 // Auto-generate teacherId before validation if not already present

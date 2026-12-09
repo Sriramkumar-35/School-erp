@@ -1,4 +1,12 @@
 import Student from '../models/Student.js';
+import AcademicYear from '../../academics/models/AcademicYear.js';
+import Class from '../../academics/models/Class.js';
+import Section from '../../academics/models/Section.js';
+import StudentAttendance from '../../attendance/models/StudentAttendance.js';
+import {
+  ATTENDANCE_CONFIG,
+  calculateAttendanceSummary
+} from '../../attendance/constants/attendance.constants.js';
 import ApiError from '../../../utils/apiError.js';
 import {
   uploadBufferToCloudinary,
@@ -7,10 +15,47 @@ import {
 
 export class StudentService {
   /**
+   * Validates and resolves normalized academic references (classRef, sectionRef, academicYearRef).
+   */
+  static async resolveAcademicRefs(data) {
+    const resolved = { ...data };
+
+    if (resolved.sectionRef) {
+      const sec = await Section.findById(resolved.sectionRef);
+      if (!sec) {
+        throw ApiError.notFound('Referenced section not found');
+      }
+      if (resolved.classRef && String(sec.class) !== String(resolved.classRef)) {
+        throw ApiError.badRequest('Selected section does not belong to the selected class');
+      }
+      if (resolved.academicYearRef && String(sec.academicYear) !== String(resolved.academicYearRef)) {
+        throw ApiError.badRequest('Selected section does not belong to the selected academic year');
+      }
+
+      resolved.classRef = sec.class;
+      resolved.academicYearRef = sec.academicYear;
+      return resolved;
+    }
+
+    if (resolved.academicYearRef) {
+      const ay = await AcademicYear.findById(resolved.academicYearRef);
+      if (!ay) throw ApiError.notFound('Referenced academic year not found');
+    }
+
+    if (resolved.classRef) {
+      const cls = await Class.findById(resolved.classRef);
+      if (!cls) throw ApiError.notFound('Referenced class not found');
+    }
+
+    return resolved;
+  }
+
+  /**
    * Create a new student with optional avatar and documents upload
    */
   static async createStudent(data, files, createdByUserId) {
-    const studentData = { ...data, createdBy: createdByUserId };
+    const syncedData = await StudentService.resolveAcademicRefs(data);
+    const studentData = { ...syncedData, createdBy: createdByUserId };
 
     // Handle avatar upload via Cloudinary
     if (files?.avatar && files.avatar[0]) {
@@ -52,7 +97,7 @@ export class StudentService {
 
     const student = new Student(studentData);
     await student.save();
-    return student;
+    return StudentService.getStudentById(student._id);
   }
 
   /**
@@ -72,14 +117,28 @@ export class StudentService {
       filter.isArchived = false; // default to non-archived
     }
 
-    // Grade / Class filter
-    if (query.grade) {
-      filter.grade = { $regex: new RegExp(`^${query.grade}$`, 'i') };
+    // Class filter (supports ref ID or legacy grade name lookup)
+    if (query.classRef) {
+      filter.classRef = query.classRef;
+    } else if (query.grade) {
+      const escapedGrade = query.grade.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchedClasses = await Class.find({ name: new RegExp(`^${escapedGrade}$`, 'i') }).select('_id');
+      filter.classRef = { $in: matchedClasses.map((c) => c._id) };
     }
 
-    // Section filter
-    if (query.section) {
-      filter.section = query.section.toUpperCase();
+    // Section filter (supports ref ID or section name lookup)
+    if (query.sectionRef) {
+      filter.sectionRef = query.sectionRef;
+    } else if (query.section) {
+      const escapedSection = query.section.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchedSections = await Section.find({
+        name: new RegExp(`^${escapedSection}$`, 'i')
+      }).select('_id');
+      filter.sectionRef = { $in: matchedSections.map((s) => s._id) };
+    }
+
+    if (query.academicYearRef) {
+      filter.academicYearRef = query.academicYearRef;
     }
 
     // Status filter (active, inactive, transferred)
@@ -103,7 +162,9 @@ export class StudentService {
     }
 
     // Sorting
-    const sortBy = query.sortBy || 'createdAt';
+    const rawSortBy = query.sortBy || 'createdAt';
+    const sortFieldMap = { grade: 'classRef', section: 'sectionRef' };
+    const sortBy = sortFieldMap[rawSortBy] || rawSortBy;
     const sortOrder = query.sortOrder === 'asc' ? 1 : -1;
     const sortOptions = { [sortBy]: sortOrder };
 
@@ -112,14 +173,51 @@ export class StudentService {
         .sort(sortOptions)
         .skip(skip)
         .limit(limit)
-        .populate('createdBy', 'name email role'),
+        .populate('createdBy', 'name email role')
+        .populate('classRef', 'name level')
+        .populate('sectionRef', 'name capacity')
+        .populate('academicYearRef', 'name isCurrent')
+        .lean({ virtuals: true }),
       Student.countDocuments(filter)
     ]);
+
+    let enrichedStudents = students;
+    if (students.length > 0) {
+      const studentIds = students.map((s) => s._id);
+      const attendanceAgg = await StudentAttendance.aggregate([
+        { $match: { student: { $in: studentIds } } },
+        { $group: { _id: { student: '$student', status: '$status' }, count: { $sum: 1 } } }
+      ]);
+
+      const tallyByStudent = new Map();
+      for (const row of attendanceAgg) {
+        const sId = String(row._id.student);
+        if (!tallyByStudent.has(sId)) tallyByStudent.set(sId, {});
+        tallyByStudent.get(sId)[row._id.status] = row.count;
+      }
+
+      enrichedStudents = students.map((stu) => {
+        const counts = tallyByStudent.get(String(stu._id)) || {};
+        const summary = calculateAttendanceSummary(
+          counts,
+          ATTENDANCE_CONFIG.STUDENT_STATUS_WEIGHTS
+        );
+        return {
+          ...stu,
+          fullName: `${stu.firstName} ${stu.lastName}`.trim(),
+          attendanceSummary: {
+            percentage: summary.percentage,
+            countedDays: summary.countedDays,
+            totalMarked: summary.totalMarked
+          }
+        };
+      });
+    }
 
     const totalPages = Math.ceil(total / limit) || 1;
 
     return {
-      students,
+      students: enrichedStudents,
       pagination: {
         total,
         page,
@@ -135,7 +233,11 @@ export class StudentService {
    * Get single student by ID
    */
   static async getStudentById(id) {
-    const student = await Student.findById(id).populate('createdBy', 'name email role');
+    const student = await Student.findById(id)
+      .populate('createdBy', 'name email role')
+      .populate('classRef', 'name level')
+      .populate('sectionRef', 'name capacity')
+      .populate('academicYearRef', 'name isCurrent');
     if (!student) {
       throw ApiError.notFound(`Student with ID ${id} not found`);
     }
@@ -151,7 +253,7 @@ export class StudentService {
       throw ApiError.notFound(`Student with ID ${id} not found`);
     }
 
-    const updateData = { ...data };
+    const updateData = await StudentService.resolveAcademicRefs(data);
 
     // If new avatar uploaded, replace existing
     if (files?.avatar && files.avatar[0]) {
@@ -217,7 +319,7 @@ export class StudentService {
     Object.assign(student, updateData);
     await student.save();
 
-    return student;
+    return StudentService.getStudentById(student._id);
   }
 
   /**
@@ -289,7 +391,7 @@ export class StudentService {
   }
 
   /**
-   * Dashboard statistics: totals, active, inactive, transferred, recently admitted, grade/section distribution
+   * Dashboard statistics: totals, active, inactive, transferred, recently admitted, class/section distribution
    */
   static async getDashboardStats() {
     const [
@@ -317,22 +419,52 @@ export class StudentService {
         { $match: { isArchived: false } },
         { $group: { _id: '$gender', count: { $sum: 1 } } }
       ]),
-      // Class and Section distribution
+      // Class and Section distribution (via academic references)
       Student.aggregate([
         { $match: { isArchived: false } },
         {
           $group: {
-            _id: { grade: '$grade', section: '$section' },
+            _id: { classRef: '$classRef', sectionRef: '$sectionRef' },
             count: { $sum: 1 }
           }
         },
-        { $sort: { '_id.grade': 1, '_id.section': 1 } }
+        {
+          $lookup: {
+            from: 'classes',
+            localField: '_id.classRef',
+            foreignField: '_id',
+            as: 'cls'
+          }
+        },
+        {
+          $lookup: {
+            from: 'sections',
+            localField: '_id.sectionRef',
+            foreignField: '_id',
+            as: 'sec'
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            classRef: '$_id.classRef',
+            sectionRef: '$_id.sectionRef',
+            grade: { $ifNull: [{ $arrayElemAt: ['$cls.name', 0] }, 'Unassigned'] },
+            section: { $ifNull: [{ $arrayElemAt: ['$sec.name', 0] }, '-'] },
+            level: { $ifNull: [{ $arrayElemAt: ['$cls.level', 0] }, 999] },
+            count: 1
+          }
+        },
+        { $sort: { level: 1, section: 1 } }
       ]),
       // Recently admitted (latest 5)
       Student.find({ isArchived: false })
         .sort({ admissionDate: -1, createdAt: -1 })
         .limit(5)
-        .select('studentId admissionNumber firstName lastName grade section admissionDate status')
+        .select('studentId admissionNumber firstName lastName classRef sectionRef academicYearRef admissionDate status')
+        .populate('classRef', 'name')
+        .populate('sectionRef', 'name')
+        .populate('academicYearRef', 'name')
     ]);
 
     const genderMap = { Male: 0, Female: 0, Other: 0 };
@@ -341,8 +473,10 @@ export class StudentService {
     });
 
     const formattedDistribution = classDistribution.map((item) => ({
-      grade: item._id.grade,
-      section: item._id.section,
+      classRef: item.classRef,
+      sectionRef: item.sectionRef,
+      grade: item.grade,
+      section: item.section,
       count: item.count
     }));
 

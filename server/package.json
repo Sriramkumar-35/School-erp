@@ -9,8 +9,13 @@
     "dev": "nodemon src/server.js",
     "seed": "node src/seed.js",
     "seed:teachers": "node src/seedTeachers.js",
+    "seed:examinations": "node src/seedExaminations.js",
+    "migrate:academics:dry": "node src/migrations/migrateAcademicRefs.js --dry-run",
     "test:api": "node tests/testEndpoints.js",
-    "test:teachers": "node tests/testTeachers.js"
+    "test:teachers": "node tests/testTeachers.js",
+    "test:academics": "node tests/testAcademics.js",
+    "test:attendance": "node tests/testAttendance.js",
+    "test:examinations": "node tests/testExaminations.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -24,6 +29,7 @@
     "mongoose": "^8.9.5",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
+    "nodemailer": "^10.6.3",
     "zod": "^3.24.1"
   },
   "devDependencies": {

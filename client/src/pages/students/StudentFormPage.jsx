@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react';
 import studentService from '../../services/studentService';
+import academicsService from '../../services/academicsService';
 import studentFormSchema from '../../schemas/studentSchema';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
@@ -34,6 +35,12 @@ export const StudentFormPage = () => {
   const [avatarFile, setAvatarFile] = useState(null);
   const [documentFiles, setDocumentFiles] = useState([]);
 
+  // Academic Lookups (Phase 3)
+  const [academicYears, setAcademicYears] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [sections, setSections] = useState([]);
+  const [academicsLoaded, setAcademicsLoaded] = useState(false);
+
   // Active form section
   const [activeTab, setActiveTab] = useState('personal');
 
@@ -41,6 +48,8 @@ export const StudentFormPage = () => {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors }
   } = useForm({
     resolver: zodResolver(studentFormSchema),
@@ -52,9 +61,9 @@ export const StudentFormPage = () => {
       dateOfBirth: '',
       gender: 'Male',
       bloodGroup: '',
-      grade: 'Grade 10',
-      section: 'A',
-      academicYear: '2026-2027',
+      academicYearRef: '',
+      classRef: '',
+      sectionRef: '',
       admissionDate: new Date().toISOString().split('T')[0],
       status: 'active',
       guardian: {
@@ -82,9 +91,53 @@ export const StudentFormPage = () => {
     }
   });
 
+  const watchedYearRef = watch('academicYearRef');
+  const watchedClassRef = watch('classRef');
+
+  // Load Academic Years, Classes, Sections for dynamic dropdowns
+  useEffect(() => {
+    const loadAcademics = async () => {
+      try {
+        const [yrRes, clsRes, secRes] = await Promise.all([
+          academicsService.getAcademicYears({ limit: 100 }),
+          academicsService.getClasses({ limit: 100, status: 'active' }),
+          academicsService.getSections({ limit: 100, status: 'active' })
+        ]);
+        const yrs = yrRes.data.academicYears || [];
+        const clss = clsRes.data.classes || [];
+        const secs = secRes.data.sections || [];
+        setAcademicYears(yrs);
+        setClasses(clss);
+        setSections(secs);
+
+        if (!isEditMode) {
+          const currentYr = yrs.find((y) => y.isCurrent) || yrs[0];
+          if (currentYr) {
+            setValue('academicYearRef', currentYr._id);
+          }
+        }
+      } catch {
+        toast.error('Failed to load academic options');
+      } finally {
+        setAcademicsLoaded(true);
+      }
+    };
+    loadAcademics();
+  }, [isEditMode, setValue, toast]);
+
+  const filteredSections = useMemo(() => {
+    return sections.filter((s) => {
+      const matchYear =
+        !watchedYearRef || String(s.academicYear?._id || s.academicYear) === watchedYearRef;
+      const matchClass =
+        !watchedClassRef || String(s.class?._id || s.class) === watchedClassRef;
+      return matchYear && matchClass;
+    });
+  }, [sections, watchedYearRef, watchedClassRef]);
+
   // Fetch student in Edit mode
   useEffect(() => {
-    if (isEditMode) {
+    if (isEditMode && academicsLoaded) {
       const fetchStudent = async () => {
         try {
           setLoading(true);
@@ -94,6 +147,10 @@ export const StudentFormPage = () => {
           if (student.avatar?.url) {
             setAvatarPreview(student.avatar.url);
           }
+
+          const matchedYearId = student.academicYearRef?._id || student.academicYearRef || '';
+          const matchedClassId = student.classRef?._id || student.classRef || '';
+          const matchedSectionId = student.sectionRef?._id || student.sectionRef || '';
 
           reset({
             admissionNumber: student.admissionNumber || '',
@@ -105,9 +162,9 @@ export const StudentFormPage = () => {
               : '',
             gender: student.gender || 'Male',
             bloodGroup: student.bloodGroup || '',
-            grade: student.grade || 'Grade 10',
-            section: student.section || 'A',
-            academicYear: student.academicYear || '2026-2027',
+            academicYearRef: matchedYearId,
+            classRef: matchedClassId,
+            sectionRef: matchedSectionId,
             admissionDate: student.admissionDate
               ? new Date(student.admissionDate).toISOString().split('T')[0]
               : '',
@@ -145,7 +202,7 @@ export const StudentFormPage = () => {
 
       fetchStudent();
     }
-  }, [id, isEditMode, reset, navigate, toast]);
+  }, [id, isEditMode, academicsLoaded, academicYears, classes, sections, reset, navigate, toast]);
 
   const handleAvatarChange = (e) => {
     const file = e.target.files[0];
@@ -177,6 +234,8 @@ export const StudentFormPage = () => {
       Object.keys(formData).forEach((key) => {
         if (['guardian', 'address', 'emergencyContact'].includes(key)) {
           data.append(key, JSON.stringify(formData[key]));
+        } else if (['academicYearRef', 'classRef', 'sectionRef'].includes(key)) {
+          if (formData[key]) data.append(key, formData[key]);
         } else if (formData[key] !== undefined && formData[key] !== null) {
           data.append(key, formData[key]);
         }
@@ -214,7 +273,7 @@ export const StudentFormPage = () => {
     toast.error('Please fix the required fields highlighted in the form.');
     if (formErrors.admissionNumber || formErrors.firstName || formErrors.lastName || formErrors.dateOfBirth || formErrors.gender) {
       setActiveTab('personal');
-    } else if (formErrors.grade || formErrors.section || formErrors.academicYear) {
+    } else if (formErrors.classRef || formErrors.sectionRef || formErrors.academicYearRef) {
       setActiveTab('academic');
     } else if (formErrors.guardian) {
       setActiveTab('guardian');
@@ -359,43 +418,62 @@ export const StudentFormPage = () => {
 
         {/* Section 2: Academic */}
         {activeTab === 'academic' && (
-          <Card title="Academic Details" subtitle="Class, section, and enrolment status">
+          <Card title="Academic Details" subtitle="Academic year, class, section, and enrolment status">
+            {academicsLoaded && (academicYears.length === 0 || classes.length === 0 || sections.length === 0) && (
+              <div className="mb-5 p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Configure at least one Academic Year, Class, and Section in the Academics module before admitting a student.
+                </span>
+                <Link to="/academics/classes" className="font-semibold underline hover:text-amber-900">
+                  Go to Academics Setup →
+                </Link>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <Select
+                label="Academic Year"
+                required
+                placeholder="Select Academic Year"
+                options={academicYears.map((y) => ({
+                  value: y._id,
+                  label: y.isCurrent ? `${y.name} (Current)` : y.name
+                }))}
+                error={errors.academicYearRef?.message}
+                {...register('academicYearRef', {
+                  onChange: () => {
+                    setValue('sectionRef', '');
+                  }
+                })}
+              />
+
               <Select
                 label="Class / Grade"
                 required
-                error={errors.grade?.message}
-                options={[
-                  'Grade 1',
-                  'Grade 2',
-                  'Grade 3',
-                  'Grade 4',
-                  'Grade 5',
-                  'Grade 6',
-                  'Grade 7',
-                  'Grade 8',
-                  'Grade 9',
-                  'Grade 10',
-                  'Grade 11',
-                  'Grade 12'
-                ]}
-                {...register('grade')}
+                placeholder="Select Class"
+                options={classes.map((c) => ({ value: c._id, label: c.name }))}
+                error={errors.classRef?.message}
+                {...register('classRef', {
+                  onChange: () => {
+                    setValue('sectionRef', '');
+                  }
+                })}
               />
 
               <Select
                 label="Section"
                 required
-                error={errors.section?.message}
-                options={['A', 'B', 'C', 'D']}
-                {...register('section')}
-              />
-
-              <Input
-                label="Academic Year"
-                placeholder="2026-2027"
-                required
-                error={errors.academicYear?.message}
-                {...register('academicYear')}
+                placeholder={
+                  filteredSections.length > 0
+                    ? 'Select Section'
+                    : 'No sections configured for this class/year'
+                }
+                options={filteredSections.map((s) => ({
+                  value: s._id,
+                  label: `${s.name} (Cap: ${s.capacity})`
+                }))}
+                error={errors.sectionRef?.message}
+                {...register('sectionRef')}
               />
 
               <Input

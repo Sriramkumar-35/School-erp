@@ -21,9 +21,6 @@ const SAMPLE_TEACHERS = [
     experienceYears: 14,
     joiningDate: new Date('2018-06-15'),
     employmentType: 'full-time',
-    subjects: ['Mathematics', 'Advanced Calculus', 'Statistics'],
-    classTeacherOf: 'Grade 12 - A',
-    assignedClasses: ['Grade 11 - A', 'Grade 12 - A'],
     email: 'clara.vance@schoolerp.com',
     phone: '9876501001',
     address: {
@@ -53,9 +50,6 @@ const SAMPLE_TEACHERS = [
     experienceYears: 9,
     joiningDate: new Date('2020-07-01'),
     employmentType: 'full-time',
-    subjects: ['Physics', 'General Science'],
-    classTeacherOf: 'Grade 10 - B',
-    assignedClasses: ['Grade 9 - A', 'Grade 10 - B'],
     email: 'rajesh.sharma@schoolerp.com',
     phone: '9876501003',
     address: {
@@ -85,9 +79,6 @@ const SAMPLE_TEACHERS = [
     experienceYears: 6,
     joiningDate: new Date('2021-08-10'),
     employmentType: 'full-time',
-    subjects: ['English Literature', 'Creative Writing'],
-    classTeacherOf: 'Grade 9 - A',
-    assignedClasses: ['Grade 9 - A', 'Grade 10 - A'],
     email: 'hannah.alvarez@schoolerp.com',
     phone: '9876501005',
     address: {
@@ -117,9 +108,6 @@ const SAMPLE_TEACHERS = [
     experienceYears: 4,
     joiningDate: new Date('2023-01-12'),
     employmentType: 'part-time',
-    subjects: ['Computer Science', 'Python Programming'],
-    classTeacherOf: '',
-    assignedClasses: ['Grade 8 - A', 'Grade 9 - B'],
     email: 'david.kim@schoolerp.com',
     phone: '9876501007',
     address: {
@@ -149,9 +137,6 @@ const SAMPLE_TEACHERS = [
     experienceYears: 11,
     joiningDate: new Date('2024-04-01'),
     employmentType: 'contract',
-    subjects: ['World History', 'Civics'],
-    classTeacherOf: '',
-    assignedClasses: ['Grade 7 - A', 'Grade 8 - B'],
     email: 'miriam.okafor@schoolerp.com',
     phone: '9876501009',
     address: {

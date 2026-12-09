@@ -12,10 +12,10 @@ export const studentFormSchema = z.object({
   }),
   bloodGroup: z.string().optional(),
 
-  // Academic
-  grade: z.string().trim().min(1, 'Class/Grade is required'),
-  section: z.string().trim().min(1, 'Section is required'),
-  academicYear: z.string().trim().min(1, 'Academic year is required'),
+  // Academic References
+  academicYearRef: z.string().min(1, 'Academic year is required'),
+  classRef: z.string().min(1, 'Class / Grade is required'),
+  sectionRef: z.string().min(1, 'Section is required'),
   admissionDate: z.string().optional(),
   status: z.enum(['active', 'inactive', 'transferred']).default('active'),
 
@@ -33,19 +33,23 @@ export const studentFormSchema = z.object({
   // Contact
   email: z.string().trim().email('Invalid email').or(z.literal('')).optional(),
   phone: z.string().trim().optional(),
-  address: z.object({
-    street: z.string().trim().optional(),
-    city: z.string().trim().optional(),
-    state: z.string().trim().optional(),
-    postalCode: z.string().trim().optional()
-  }).optional(),
+  address: z
+    .object({
+      street: z.string().trim().optional(),
+      city: z.string().trim().optional(),
+      state: z.string().trim().optional(),
+      postalCode: z.string().trim().optional()
+    })
+    .optional(),
 
   // Emergency
-  emergencyContact: z.object({
-    name: z.string().trim().optional(),
-    relation: z.string().trim().optional(),
-    phone: z.string().trim().optional()
-  }).optional()
+  emergencyContact: z
+    .object({
+      name: z.string().trim().optional(),
+      relation: z.string().trim().optional(),
+      phone: z.string().trim().optional()
+    })
+    .optional()
 });
 
 export default studentFormSchema;

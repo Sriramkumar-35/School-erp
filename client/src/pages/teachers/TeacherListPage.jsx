@@ -14,6 +14,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
+import academicsService from '../../services/academicsService';
 import Table from '../../components/common/Table';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -47,6 +48,7 @@ export const TeacherListPage = () => {
   const debouncedDesignation = useDebounce(designationFilter, 400);
   const [selectedEmploymentType, setSelectedEmploymentType] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
+  const [selectedSubject, setSelectedSubject] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
   const [page, setPage] = useState(1);
@@ -56,9 +58,17 @@ export const TeacherListPage = () => {
 
   // Data
   const [teachers, setTeachers] = useState([]);
+  const [academicSubjects, setAcademicSubjects] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    academicsService
+      .getSubjects({ limit: 100, status: 'active' })
+      .then((res) => setAcademicSubjects(res.data.subjects || []))
+      .catch(() => {});
+  }, []);
 
   // Modals
   const [statusModal, setStatusModal] = useState({ open: false, teacher: null, newStatus: 'active' });
@@ -83,6 +93,7 @@ export const TeacherListPage = () => {
       if (debouncedDesignation) params.designation = debouncedDesignation;
       if (selectedEmploymentType) params.employmentType = selectedEmploymentType;
       if (selectedStatus) params.status = selectedStatus;
+      if (selectedSubject) params.subject = selectedSubject;
 
       const res = await teacherService.getTeachers(params);
       setTeachers(res.data.teachers);
@@ -94,7 +105,7 @@ export const TeacherListPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, sortBy, sortOrder, showArchived, debouncedSearch, selectedDepartment, debouncedDesignation, selectedEmploymentType, selectedStatus]);
+  }, [page, limit, sortBy, sortOrder, showArchived, debouncedSearch, selectedDepartment, debouncedDesignation, selectedEmploymentType, selectedStatus, selectedSubject]);
 
   useEffect(() => {
     fetchTeachers();
@@ -102,7 +113,7 @@ export const TeacherListPage = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, selectedDepartment, debouncedDesignation, selectedEmploymentType, selectedStatus, showArchived]);
+  }, [debouncedSearch, selectedDepartment, debouncedDesignation, selectedEmploymentType, selectedStatus, selectedSubject, showArchived]);
 
   const handleResetFilters = () => {
     setSearchTerm('');
@@ -110,6 +121,7 @@ export const TeacherListPage = () => {
     setDesignationFilter('');
     setSelectedEmploymentType('');
     setSelectedStatus('');
+    setSelectedSubject('');
     setShowArchived(false);
     setPage(1);
   };
@@ -240,28 +252,46 @@ export const TeacherListPage = () => {
       render: (row) => <span className="text-xs font-semibold text-slate-700">{row.department}</span>
     },
     {
-      header: 'Subjects',
+      header: 'Subjects & Class',
       accessor: 'subjects',
-      render: (row) => (
-        <div className="flex flex-wrap gap-1 max-w-[180px]">
-          {row.subjects?.length > 0 ? (
-            <>
-              {row.subjects.slice(0, 2).map((sub, i) => (
-                <Badge key={i} variant="default" size="sm">
-                  {sub}
-                </Badge>
-              ))}
-              {row.subjects.length > 2 && (
-                <Badge variant="primary" size="sm">
-                  +{row.subjects.length - 2}
-                </Badge>
+      render: (row) => {
+        const subjectLabels =
+          row.subjectRefs?.length > 0
+            ? row.subjectRefs.map((sub) => (typeof sub === 'object' ? sub.name : sub))
+            : row.subjects || [];
+        const classTeacherLabel =
+          row.classTeacherSectionRef && typeof row.classTeacherSectionRef === 'object'
+            ? `${row.classTeacherSectionRef.class?.name || ''} ${row.classTeacherSectionRef.name || ''}`.trim()
+            : row.classTeacherOf;
+
+        return (
+          <div className="space-y-1 max-w-[200px]">
+            <div className="flex flex-wrap gap-1">
+              {subjectLabels.length > 0 ? (
+                <>
+                  {subjectLabels.slice(0, 2).map((sub, i) => (
+                    <Badge key={i} variant="default" size="sm">
+                      {sub}
+                    </Badge>
+                  ))}
+                  {subjectLabels.length > 2 && (
+                    <Badge variant="primary" size="sm">
+                      +{subjectLabels.length - 2}
+                    </Badge>
+                  )}
+                </>
+              ) : (
+                <span className="text-xs text-slate-400">-</span>
               )}
-            </>
-          ) : (
-            <span className="text-xs text-slate-400">-</span>
-          )}
-        </div>
-      )
+            </div>
+            {classTeacherLabel && (
+              <p className="text-[11px] font-medium text-emerald-700">
+                Class Teacher: {classTeacherLabel}
+              </p>
+            )}
+          </div>
+        );
+      }
     },
     {
       header: 'Contact',
@@ -424,6 +454,16 @@ export const TeacherListPage = () => {
               { value: 'inactive', label: 'Inactive' },
               { value: 'resigned', label: 'Resigned' }
             ]}
+          />
+
+          <Select
+            placeholder="All Subjects"
+            value={selectedSubject}
+            onChange={(e) => setSelectedSubject(e.target.value)}
+            options={academicSubjects.map((sub) => ({
+              value: sub.name,
+              label: `${sub.name}${sub.code ? ` (${sub.code})` : ''}`
+            }))}
           />
         </div>
 

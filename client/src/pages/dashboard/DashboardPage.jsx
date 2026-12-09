@@ -12,6 +12,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import studentService from '../../services/studentService';
+import academicsService from '../../services/academicsService';
 import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
@@ -19,14 +20,19 @@ import { useToast } from '../../hooks/useToast';
 
 export const DashboardPage = () => {
   const [stats, setStats] = useState(null);
+  const [currentYear, setCurrentYear] = useState(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
 
   const fetchStats = async () => {
     try {
       setLoading(true);
-      const res = await studentService.getDashboardStats();
-      setStats(res.data);
+      const [studentRes, acadRes] = await Promise.all([
+        studentService.getDashboardStats(),
+        academicsService.getStats().catch(() => null)
+      ]);
+      setStats(studentRes.data);
+      setCurrentYear(acadRes?.data?.currentAcademicYear || null);
     } catch (err) {
       toast.error('Failed to load dashboard metrics');
     } finally {
@@ -81,7 +87,14 @@ export const DashboardPage = () => {
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Student Overview</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Student Overview</h1>
+            {currentYear && (
+              <Badge variant="primary" size="sm">
+                Session: {currentYear.name}
+              </Badge>
+            )}
+          </div>
           <p className="text-xs text-slate-500 mt-1">
             Real-time enrollment statistics, class distribution, and quick actions
           </p>
@@ -251,7 +264,7 @@ export const DashboardPage = () => {
                     </td>
                     <td className="px-6 py-3.5 text-xs text-slate-500">{st.admissionNumber}</td>
                     <td className="px-6 py-3.5 text-xs">
-                      {st.grade} - {st.section}
+                      {st.classRef?.name || st.grade || '-'} - {st.sectionRef?.name || st.section || '-'}
                     </td>
                     <td className="px-6 py-3.5">
                       <Badge variant={st.status} dot size="sm">

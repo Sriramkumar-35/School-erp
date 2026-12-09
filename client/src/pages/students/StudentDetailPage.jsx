@@ -15,6 +15,7 @@ import {
   MapPin,
   PhoneCall,
   Calendar,
+  Award,
   AlertTriangle,
   Mail,
   Phone
@@ -24,6 +25,8 @@ import Card from '../../components/common/Card';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
+import AttendanceProfileTab from '../../components/attendance/AttendanceProfileTab';
+import StudentExamsTab from '../../components/examinations/StudentExamsTab';
 import { useToast } from '../../hooks/useToast';
 
 export const StudentDetailPage = () => {
@@ -158,7 +161,9 @@ export const StudentDetailPage = () => {
       id: 'documents',
       label: `Documents (${student.documents?.length || 0})`,
       icon: FileText
-    }
+    },
+    { id: 'attendance', label: 'Attendance', icon: Calendar },
+    { id: 'exams', label: 'Exams', icon: Award }
   ];
 
   return (
@@ -213,7 +218,10 @@ export const StudentDetailPage = () => {
                 Admission No: <strong className="text-slate-700">{student.admissionNumber}</strong>
               </span>
               <span>
-                Class: <strong className="text-slate-700">{student.grade} - Sec {student.section}</strong>
+                Class:{' '}
+                <strong className="text-slate-700">
+                  {student.classRef?.name || '-'} - Sec {student.sectionRef?.name || '-'}
+                </strong>
               </span>
             </div>
           </div>
@@ -324,11 +332,15 @@ export const StudentDetailPage = () => {
           <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 text-xs">
             <div>
               <dt className="text-slate-400 font-medium">Class / Grade</dt>
-              <dd className="text-sm font-semibold text-slate-800 mt-1">{student.grade}</dd>
+              <dd className="text-sm font-semibold text-slate-800 mt-1">
+                {student.classRef?.name || student.grade}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-400 font-medium">Section</dt>
-              <dd className="text-sm font-semibold text-slate-800 mt-1">{student.section}</dd>
+              <dd className="text-sm font-semibold text-slate-800 mt-1">
+                {student.sectionRef?.name || student.section}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-400 font-medium">Roll Number</dt>
@@ -338,7 +350,9 @@ export const StudentDetailPage = () => {
             </div>
             <div>
               <dt className="text-slate-400 font-medium">Academic Year</dt>
-              <dd className="text-sm font-semibold text-slate-800 mt-1">{student.academicYear}</dd>
+              <dd className="text-sm font-semibold text-slate-800 mt-1">
+                {student.academicYearRef?.name || student.academicYear}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-400 font-medium">Admission Date</dt>
@@ -558,6 +572,14 @@ export const StudentDetailPage = () => {
           </Card>
         </div>
       )}
+
+      {/* Tab 7: Attendance */}
+      {activeTab === 'attendance' && (
+        <AttendanceProfileTab entityType="student" entityId={id} />
+      )}
+
+      {/* Tab 8: Exams & Results */}
+      {activeTab === 'exams' && <StudentExamsTab studentId={id} />}
 
       {/* Modal: Status Update */}
       <Modal

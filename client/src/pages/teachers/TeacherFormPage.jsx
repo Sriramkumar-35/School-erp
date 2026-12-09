@@ -12,10 +12,10 @@ import {
   BookOpen,
   MapPin,
   PhoneCall,
-  X,
-  Plus
+  X
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
+import academicsService from '../../services/academicsService';
 import teacherFormSchema from '../../schemas/teacherSchema';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
@@ -48,9 +48,12 @@ export const TeacherFormPage = () => {
   const [avatarFile, setAvatarFile] = useState(null);
   const [documentFiles, setDocumentFiles] = useState([]);
 
-  // Tag inputs state
+  // Tag & academic dropdown state
   const [subjectInput, setSubjectInput] = useState('');
   const [classInput, setClassInput] = useState('');
+  const [academicSubjects, setAcademicSubjects] = useState([]);
+  const [academicSections, setAcademicSections] = useState([]);
+  const [academicsLoaded, setAcademicsLoaded] = useState(false);
 
   const [activeTab, setActiveTab] = useState('personal');
 
@@ -77,9 +80,9 @@ export const TeacherFormPage = () => {
       experienceYears: 0,
       joiningDate: new Date().toISOString().split('T')[0],
       employmentType: 'full-time',
-      subjects: [],
-      classTeacherOf: '',
-      assignedClasses: [],
+      subjectRefs: [],
+      classTeacherSectionRef: '',
+      assignedSectionRefs: [],
       email: '',
       phone: '',
       address: {
@@ -97,11 +100,29 @@ export const TeacherFormPage = () => {
     }
   });
 
-  const subjects = watch('subjects') || [];
-  const assignedClasses = watch('assignedClasses') || [];
+  const subjectRefs = watch('subjectRefs') || [];
+  const assignedSectionRefs = watch('assignedSectionRefs') || [];
 
   useEffect(() => {
-    if (isEditMode) {
+    const loadAcademics = async () => {
+      try {
+        const [subRes, secRes] = await Promise.all([
+          academicsService.getSubjects({ limit: 100, status: 'active' }),
+          academicsService.getSections({ limit: 100, status: 'active' })
+        ]);
+        setAcademicSubjects(subRes.data.subjects || []);
+        setAcademicSections(secRes.data.sections || []);
+      } catch {
+        toast.error('Failed to load academic subjects and sections');
+      } finally {
+        setAcademicsLoaded(true);
+      }
+    };
+    loadAcademics();
+  }, [toast]);
+
+  useEffect(() => {
+    if (isEditMode && academicsLoaded) {
       const fetchTeacher = async () => {
         try {
           setLoading(true);
@@ -111,6 +132,13 @@ export const TeacherFormPage = () => {
           if (teacher.avatar?.url) {
             setAvatarPreview(teacher.avatar.url);
           }
+
+          const existingSubjectRefIds = (teacher.subjectRefs || []).map((s) => s._id || s);
+          const existingAssignedSectionIds = (teacher.assignedSectionRefs || []).map(
+            (s) => s._id || s
+          );
+          const existingCTSectionId =
+            teacher.classTeacherSectionRef?._id || teacher.classTeacherSectionRef || '';
 
           reset({
             employeeId: teacher.employeeId || '',
@@ -130,9 +158,9 @@ export const TeacherFormPage = () => {
               ? new Date(teacher.joiningDate).toISOString().split('T')[0]
               : '',
             employmentType: teacher.employmentType || 'full-time',
-            subjects: teacher.subjects || [],
-            classTeacherOf: teacher.classTeacherOf || '',
-            assignedClasses: teacher.assignedClasses || [],
+            subjectRefs: existingSubjectRefIds,
+            classTeacherSectionRef: existingCTSectionId,
+            assignedSectionRefs: existingAssignedSectionIds,
             email: teacher.email || '',
             phone: teacher.phone || '',
             address: {
@@ -158,23 +186,36 @@ export const TeacherFormPage = () => {
 
       fetchTeacher();
     }
-  }, [id, isEditMode, reset, navigate, toast]);
+  }, [id, isEditMode, academicsLoaded, reset, navigate, toast]);
 
-  const handleAddTag = (fieldName, value, setter) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    const current = fieldName === 'subjects' ? subjects : assignedClasses;
-    if (!current.includes(trimmed)) {
-      setValue(fieldName, [...current, trimmed], { shouldDirty: true });
+  const handleAddSubjectRef = (subjectId) => {
+    if (!subjectId) return;
+    if (!subjectRefs.includes(subjectId)) {
+      setValue('subjectRefs', [...subjectRefs, subjectId], { shouldDirty: true });
     }
-    setter('');
+    setSubjectInput('');
   };
 
-  const handleRemoveTag = (fieldName, itemToRemove) => {
-    const current = fieldName === 'subjects' ? subjects : assignedClasses;
+  const handleRemoveSubjectRef = (subjectId) => {
     setValue(
-      fieldName,
-      current.filter((item) => item !== itemToRemove),
+      'subjectRefs',
+      subjectRefs.filter((refId) => refId !== subjectId),
+      { shouldDirty: true }
+    );
+  };
+
+  const handleAddSectionRef = (sectionId) => {
+    if (!sectionId) return;
+    if (!assignedSectionRefs.includes(sectionId)) {
+      setValue('assignedSectionRefs', [...assignedSectionRefs, sectionId], { shouldDirty: true });
+    }
+    setClassInput('');
+  };
+
+  const handleRemoveSectionRef = (sectionId) => {
+    setValue(
+      'assignedSectionRefs',
+      assignedSectionRefs.filter((refId) => refId !== sectionId),
       { shouldDirty: true }
     );
   };
@@ -217,8 +258,10 @@ export const TeacherFormPage = () => {
       const data = new FormData();
 
       Object.keys(formData).forEach((key) => {
-        if (['address', 'emergencyContact', 'subjects', 'assignedClasses'].includes(key)) {
-          data.append(key, JSON.stringify(formData[key]));
+        if (['address', 'emergencyContact', 'subjectRefs', 'assignedSectionRefs'].includes(key)) {
+          data.append(key, JSON.stringify(formData[key] || []));
+        } else if (key === 'classTeacherSectionRef') {
+          data.append(key, formData[key] || '');
         } else if (formData[key] !== undefined && formData[key] !== null) {
           data.append(key, formData[key]);
         }
@@ -450,46 +493,50 @@ export const TeacherFormPage = () => {
               />
             </div>
 
-            {/* Subjects Tag Input */}
+            {/* Subjects Selector */}
             <div className="mt-6 pt-5 border-t border-slate-100 space-y-3">
               <label className="text-xs font-semibold text-slate-700 block">
                 Subjects Taught
               </label>
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Type a subject (e.g. Physics) and click Add"
-                  value={subjectInput}
-                  onChange={(e) => setSubjectInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddTag('subjects', subjectInput, setSubjectInput);
-                    }
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon={Plus}
-                  onClick={() => handleAddTag('subjects', subjectInput, setSubjectInput)}
-                >
-                  Add
-                </Button>
-              </div>
-              {subjects.length > 0 && (
+              {academicSubjects.length > 0 ? (
+                <div className="flex gap-2">
+                  <Select
+                    placeholder="Select a subject from catalog..."
+                    value={subjectInput}
+                    onChange={(e) => handleAddSubjectRef(e.target.value)}
+                    options={academicSubjects.map((s) => ({
+                      value: s._id,
+                      label: `${s.code} – ${s.name} (${s.type})`
+                    }))}
+                  />
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span>No subjects found in Academics yet.</span>
+                  <Link to="/academics/subjects" className="font-semibold underline">
+                    Create Subjects →
+                  </Link>
+                </div>
+              )}
+              {subjectRefs.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {subjects.map((sub, idx) => (
-                    <Badge key={idx} variant="primary" size="md" className="gap-1.5">
-                      <span>{sub}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTag('subjects', sub)}
-                        className="hover:text-rose-600"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </Badge>
-                  ))}
+                  {subjectRefs.map((refId) => {
+                    const subObj = academicSubjects.find((s) => s._id === refId);
+                    return (
+                      <Badge key={refId} variant="primary" size="md" className="gap-1.5">
+                        <span>
+                          {subObj ? `${subObj.name} (${subObj.code})` : refId}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSubjectRef(refId)}
+                          className="hover:text-rose-600"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </Badge>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -505,62 +552,76 @@ export const TeacherFormPage = () => {
           </Card>
         )}
 
-        {/* 3. Class Assignments (Placeholder Prep for Phase 3) */}
+        {/* 3. Class Assignments */}
         {activeTab === 'assignments' && (
           <Card
-            title="Class Assignments (Preparation)"
-            subtitle="Placeholder class-teacher and section assignments (linked to Class models in Phase 3)"
+            title="Class & Section Assignments"
+            subtitle="Select homeroom class-teacher section and assigned classes from Academics"
           >
             <div className="space-y-5">
-              <Input
-                label="Class Teacher Of (Optional)"
-                placeholder="e.g. Grade 10 - A"
-                helperText="Leave blank if not assigned as a primary homeroom / class teacher"
-                {...register('classTeacherOf')}
-              />
-
-              <div className="space-y-3">
-                <label className="text-xs font-semibold text-slate-700 block">
-                  Assigned Classes & Sections
-                </label>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="e.g. Grade 9 - A, Grade 10 - B"
-                    value={classInput}
-                    onChange={(e) => setClassInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddTag('assignedClasses', classInput, setClassInput);
-                      }
-                    }}
+              {academicSections.length > 0 ? (
+                <>
+                  <Select
+                    label="Class Teacher Of (Optional)"
+                    placeholder="Not assigned as a class teacher"
+                    options={[
+                      { value: '', label: 'Not assigned as a class teacher' },
+                      ...academicSections.map((s) => ({
+                        value: s._id,
+                        label: `${s.class?.name || ''} – Section ${s.name} (${s.academicYear?.name || ''})`
+                      }))
+                    ]}
+                    helperText="Syncs directly with Section Class Teacher assignment"
+                    {...register('classTeacherSectionRef')}
                   />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    icon={Plus}
-                    onClick={() => handleAddTag('assignedClasses', classInput, setClassInput)}
-                  >
-                    Add
-                  </Button>
-                </div>
-                {assignedClasses.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {assignedClasses.map((cls, idx) => (
-                      <Badge key={idx} variant="success" size="md" className="gap-1.5">
-                        <span>{cls}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTag('assignedClasses', cls)}
-                          className="hover:text-rose-600"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </Badge>
-                    ))}
+
+                  <div className="space-y-3">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Assigned Classes & Sections
+                    </label>
+                    <Select
+                      placeholder="Select a class & section to assign..."
+                      value={classInput}
+                      onChange={(e) => handleAddSectionRef(e.target.value)}
+                      options={academicSections.map((s) => ({
+                        value: s._id,
+                        label: `${s.class?.name || ''} – Section ${s.name} (${s.academicYear?.name || ''})`
+                      }))}
+                    />
+                    {assignedSectionRefs.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {assignedSectionRefs.map((refId) => {
+                          const secObj = academicSections.find((s) => s._id === refId);
+                          const label = secObj
+                            ? `${secObj.class?.name || ''} - ${secObj.name} (${secObj.academicYear?.name || ''})`
+                            : refId;
+                          return (
+                            <Badge key={refId} variant="success" size="md" className="gap-1.5">
+                              <span>{label}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSectionRef(refId)}
+                                className="hover:text-rose-600"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </Badge>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </>
+              ) : (
+                <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    No classes/sections configured in Academics yet. You can still save the teacher now and assign classes later.
+                  </span>
+                  <Link to="/academics/classes" className="font-semibold underline">
+                    Manage Classes & Sections →
+                  </Link>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between mt-6 pt-4 border-t border-slate-100">
